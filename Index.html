@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>CRUMBS - VR & Mobile Prototype</title>
+  <script src="https://aframe.io"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; background: #0a0c10; }
+    #hud {
+      position: fixed; top: 15px; left: 15px; right: 15px; z-index: 999;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; color: #fff; text-shadow: 0 2px 4px #000;
+    }
+    .pill {
+      background: rgba(15, 20, 30, 0.85); border: 2px solid #f59e0b;
+      padding: 8px 14px; border-radius: 20px; font-weight: bold; font-size: 15px;
+    }
+    #help {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.75); color: #fde68a; padding: 10px 16px;
+      border-radius: 12px; font-size: 13px; text-align: center; z-index: 999;
+      pointer-events: none; width: 85%; max-width: 420px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="pill">🪳 CRUMBS: <span id="score">0</span></div>
+    <div class="pill" id="carrying">Hands: Empty</div>
+  </div>
+  <div id="help">
+    📱 <b>Phone:</b> Drag to look • Tap floor/walls to push-jump • Tap food to grab<br/>
+    🥽 <b>Quest VR:</b> Tap "VR" bottom-right • Push off surfaces with hands to move!
+  </div>
+
+  <a-scene background="color: #0b1021" fog="type: exponential; color: #0b1021; density: 0.025">
+    <!-- Moonlight -->
+    <a-light type="ambient" color="#475569" intensity="0.7"></a-light>
+    <a-light type="directional" color="#93c5fd" intensity="0.9" position="6 14 4"></a-light>
+
+    <!-- Giant Kitchen Floor -->
+    <a-box position="0 -0.5 0" width="30" height="1" depth="30" color="#334155" class="climbable"></a-box>
+
+    <!-- Giant Kitchen Counter & Fridge -->
+    <a-box position="0 2 -7" width="16" height="4" depth="4" color="#78350f" class="climbable"></a-box>
+    <a-box position="0 4.1 -7" width="16.4" height="0.3" depth="4.4" color="#cbd5e1" class="climbable"></a-box>
+    <a-box position="-10 5 -6" width="4.5" height="10" depth="4.5" color="#e2e8f0" class="climbable"></a-box>
+
+    <!-- Mousehole Hideout (Deposit Zone) -->
+    <a-cylinder id="hideout" position="6 0.05 6" radius="1.5" height="0.1" color="#22c55e"></a-cylinder>
+    <a-text value="HIDEOUT\n(Drop Food Here)" position="6 1.2 6" align="center" color="#4ade80" scale="1.5 1.5 1.5"></a-text>
+
+    <!-- Food Items (Floor = 15, Counter = 75, Fridge Top = 300) -->
+    <a-sphere class="food" data-name="Floor Crumb" data-val="15" data-weight="1.0" position="2 0.25 2" radius="0.25" color="#fbbf24"></a-sphere>
+    <a-sphere class="food" data-name="Old Pea" data-val="25" data-weight="1.1" position="-3 0.25 3" radius="0.28" color="#84cc16"></a-sphere>
+    <a-box class="food" data-name="Cheese Cube" data-val="75" data-weight="1.5" position="1 4.6 -6" width="0.6" height="0.6" depth="0.6" color="#facc15"></a-box>
+    <a-cylinder class="food" data-name="Soda Can" data-val="100" data-weight="1.8" position="-3 4.8 -6" radius="0.35" height="0.9" color="#ef4444"></a-cylinder>
+    <a-box class="food" data-name="Golden Steak" data-val="350" data-weight="2.5" position="-10 10.4 -6" width="1.2" height="0.4" depth="0.8" color="#f59e0b"></a-box>
+
+    <!-- Player Roach Rig -->
+    
+      <a-camera id="head" position="0 0.4 0" look-controls="touchEnabled: true">
+        <a-cursor color="#f59e0b" fuse="false" raycaster="objects: .climbable, .food"></a-cursor>
+      </a-camera>
+
+      <!-- Visible Cockroach Body & 6 Legs -->
+      
+        <a-sphere scale="0.45 0.22 0.75" color="#451a03"></a-sphere>
+        <!-- Back 4 Legs -->
+        <a-box position="-0.45 -0.15 -0.1" rotation="0 0 35" width="0.6" height="0.06" depth="0.06" color="#290f02"></a-box>
+        <a-box position="0.45 -0.15 -0.1" rotation="0 0 -35" width="0.6" height="0.06" depth="0.06" color="#290f02"></a-box>
+        <a-box position="-0.45 -0.15 0.3" rotation="0 0 35" width="0.6" height="0.06" depth="0.06" color="#290f02"></a-box>
+        <a-box position="0.45 -0.15 0.3" rotation="0 0 -35" width="0.6" height="0.06" depth="0.06" color="#290f02"></a-box>
+      
+
+      <!-- VR Hands / Front Roach Legs -->
+      
+        <a-box position="0 0 0.25" width="0.07" height="0.07" depth="0.55" color="#78350f"></a-box>
+      
+      
+        <a-box position="0 0 0.25" width="0.07" height="0.07" depth="0.55" color="#78350f"></a-box>
+      
+    
+  </a-scene>
+
+  <script>
+    let crumbs = 0;
+    let heldFood = null;
+    const scoreEl = document.getElementById('score');
+    const carryEl = document.getElementById('carrying');
+
+    AFRAME.registerComponent('roach-physics', {
+      init() {
+        this.vel = new THREE.Vector3();
+        this.hideoutPos = new THREE.Vector3(6, 0, 6);
+
+        // Phone tap-to-push locomotion & food grab
+        window.addEventListener('click', (e) => {
+          const cursor = document.querySelector('a-cursor');
+          if (!cursor || !cursor.components.raycaster) return;
+          const hits = cursor.components.raycaster.intersections;
+          if (!hits.length) return;
+          const hit = hits[0];
+          const el = hit.object.el;
+
+          if (el.classList.contains('food') && !heldFood && hit.distance < 3.5) {
+            heldFood = el;
+            el.setAttribute('visible', 'false');
+            carryEl.textContent = `Carrying: ${el.dataset.name} (${el.dataset.val})`;
+          } else if (el.classList.contains('climbable') && hit.distance < 4.5) {
+            const weight = heldFood ? parseFloat(heldFood.dataset.weight) : 1.0;
+            const dir = new THREE.Vector3().subVectors(this.el.object3D.position, hit.point).normalize();
+            this.vel.addScaledVector(dir, 6.5 / weight);
+            this.vel.y = Math.max(this.vel.y, 4.8 / weight);
+          }
+        });
+      },
+      tick(time, dt) {
+        const delta = Math.min(dt / 1000, 0.05);
+        const pos = this.el.object3D.position;
+
+        // Gravity & Air Drag
+        this.vel.y -= 14 * delta;
+        this.vel.x *= 0.94;
+        this.vel.z *= 0.94;
+        pos.addScaledVector(this.vel, delta);
+
+        // Floor & Counter Surface Collision
+        let groundY = 0.6;
+        if (pos.x > -8.2 && pos.x < 8.2 && pos.z > -9.2 && pos.z < -4.8 && pos.y >= 4.1) groundY = 4.8;
+        if (pos.x > -12.3 && pos.x < -7.7 && pos.z > -8.3 && pos.z < -3.7 && pos.y >= 9.8) groundY = 10.6;
+
+        if (pos.y <= groundY) {
+          pos.y = groundY;
+          if (this.vel.y < 0) this.vel.y = 0;
+        }
+
+        // Check Hideout Deposit
+        if (heldFood && pos.distanceTo(this.hideoutPos) < 2.0) {
+          crumbs += parseInt(heldFood.dataset.val, 10);
+          scoreEl.textContent = crumbs;
+          carryEl.textContent = 'Hands: Empty';
+          // Respawn food
+          heldFood.setAttribute('visible', 'true');
+          heldFood = null;
+        }
+      }
+    });
+
+    // VR Gorilla-Tag Hand Velocity Push
+    AFRAME.registerComponent('roach-hand', {
+      init() {
+        this.prevPos = new THREE.Vector3();
+        this.rig = document.getElementById('rig');
+      },
+      tick(time, dt) {
+        const curPos = new THREE.Vector3();
+        this.el.object3D.getWorldPosition(curPos);
+        if (this.prevPos.lengthSq() > 0) {
+          const handDelta = new THREE.Vector3().subVectors(this.prevPos, curPos);
+          // Push off floor or counter in VR
+          if (curPos.y <= 0.25 || (curPos.z < -4.7 && curPos.z > -9.3 && Math.abs(curPos.y - 4.25) < 0.25)) {
+            if (handDelta.length() > 0.005) {
+              const phys = this.rig.components['roach-physics'];
+              const weight = heldFood ? parseFloat(heldFood.dataset.weight) : 1.0;
+              phys.vel.addScaledVector(handDelta, 45 / weight);
+            }
+          }
+        }
+        this.prevPos.copy(curPos);
+      }
+    });
+  </script>
+</body>
+</html>
